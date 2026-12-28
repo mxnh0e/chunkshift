@@ -12,6 +12,12 @@ dependencies {
     annotationProcessor 'com.velocitypowered:velocity-api:3.5.1'
 }
 
+tasks.withType(Jar).configureEach {
+    // The Velocity annotation processor writes velocity-plugin.json into the
+    // classes dir and src/main/resources also ships one; keep one copy.
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
 shadowJar {
     archiveBaseName = 'chunkshift-proxy'
     archiveClassifier = ''

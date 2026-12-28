@@ -65,3 +65,6 @@ mesh/out/
 nebula-demo/
 *.crt
 *.zip
+
+# Local release bundles (attached to GitHub Releases, not committed)
+release/

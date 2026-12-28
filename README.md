@@ -15,6 +15,24 @@ pinned-A, pinned-B, and adaptive modes so the comparison isolates placement.
 > [docs/RESULTS.md](docs/RESULTS.md) for exactly what was measured and what is
 > still a command-for-later.
 
+## Runnable demo (no build needed)
+
+- **Live in the browser:** <https://mxnh0e.github.io/chunkshift/demo.html> —
+  interactive demo of the placement policy (same eligibility rules, pressure
+  score, pinned modes, reservations; worker telemetry is simulated).
+- **Windows desktop build (no Java needed):** download
+  `Aether-0.1.0-Windows-x64.zip` from
+  [Releases](https://github.com/mxnh0e/chunkshift/releases/latest), extract it,
+  and run `Aether.exe`. It is the JavaFX demo app that drives the real `core/`
+  scheduler against two simulated workers.
+- **Portable desktop build (needs Java 21):** download
+  `Aether-0.1.0-portable.zip`, extract it, and run
+  `Aether-0.1.0\bin\Aether.bat`.
+- **Server plugins:** `chunkshift-proxy.jar` and `chunkshift-worker.jar` are in
+  the same release. The full Minecraft stack still uses the scripts below
+  (`scripts/bootstrap.ps1`, `scripts/run-local.ps1`).
+- Headless check of the desktop build: `Aether.exe --smoke` prints `SMOKE_OK`.
+
 ## What is actually original here
 
 ChunkShift does not modify Minecraft, Paper, or Velocity internals. It is a
