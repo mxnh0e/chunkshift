@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aether / ChunkShift — live placement demo</title>
+<meta name="description" content="Interactive browser demo of ChunkShift's load-aware session placement: two workers, one address, real placement policy with simulated tick telemetry.">
+<style>
+:root{
+  --bg:#0b0f14;--panel:#121821;--panel2:#18202b;--ink:#e8eef7;--muted:#8b9bb0;
+  --line:#243041;--accent:#5eead4;--accent2:#fbbf24;--bad:#fb7185;--good:#34d399;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#142333 0%,var(--bg) 55%);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif;min-height:100vh}
+a{color:var(--accent)}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:26px 28px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{margin:0;font-size:23px;letter-spacing:-.02em}
+h1 span.b{color:var(--accent)}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+main{padding:20px 28px 60px;max-width:1320px;margin:0 auto}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(390px,1fr));gap:16px;margin-top:16px}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 10px 30px #0004}
+.card h2{margin:0 0 2px;font-size:16px}
+.muted{color:var(--muted)}
+.mono{font-family:var(--mono)}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px;color:var(--muted);background:#0d131b}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+.dot.ok{background:var(--good)}
+.dot.warn{background:var(--accent2)}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.metric{background:#0d131b;border:1px solid #1e2937;border-radius:10px;padding:9px 10px}
+.metric .k{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.metric .v{font:600 18px/1.1 var(--mono);margin-top:4px}
+.bar{height:7px;border-radius:99px;background:#0d131b;border:1px solid #1e2937;overflow:hidden;margin-top:12px}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0}
+button{background:#1a2635;color:var(--ink);border:1px solid #2c3d52;border-radius:9px;padding:8px 12px;font:600 13px system-ui;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);color:#06201c;border-color:var(--accent)}
+button.primary:hover{filter:brightness(1.08);color:#06201c}
+button.danger{border-color:#5b2733;color:#ffc2cd}
+button.danger:hover{border-color:var(--bad);color:var(--bad)}
+button.active{background:var(--accent);color:#06201c;border-color:var(--accent)}
+input,select{background:#0d131b;color:var(--ink);border:1px solid #2c3d52;border-radius:8px;padding:8px 10px;font:13px var(--mono)}
+input[type=number]{width:84px}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.07em}
+.reason{background:#0d131b;border:1px solid #1e2937;border-left:3px solid var(--accent);border-radius:8px;padding:10px 12px;margin-top:10px;font:13px/1.5 var(--mono);color:#cfe4ff;white-space:pre-wrap;word-break:break-word}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.notice{font-size:12px;color:var(--muted);margin-top:10px}
+.err{color:var(--bad)}
+.tag{font:600 11px var(--mono);padding:2px 6px;border-radius:5px;background:#132235;border:1px solid #24405f;color:#9fd0ff}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:#0d131b;border:1px solid #1e2937;border-radius:999px;padding:3px 4px 3px 10px;font:12px var(--mono);color:#cfe4ff}
+.chip button{padding:1px 7px;border-radius:999px;font-size:12px;line-height:1.3}
+.spark{display:block;width:100%;height:46px;margin-top:12px;background:#0d131b;border:1px solid #1e2937;border-radius:8px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px}
+.step{background:#0d131b;border:1px solid #1e2937;border-radius:10px;padding:10px 12px;font-size:13px;color:#c3d0e0}
+.step b{color:var(--accent);font-family:var(--mono);font-size:11px;letter-spacing:.06em}
+footer{color:#5d6b7e;font-size:12px;text-align:center;padding:24px}
+.banner{border:1px solid #24405f;background:#0d1723;border-radius:10px;padding:10px 14px;font-size:13px;color:#a9c6e6;margin-top:14px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Aether / Chunk<span class="b">Shift</span> <span class="muted" style="font-weight:400;font-size:13px">· live placement demo</span></h1>
+    <div class="sub">One address · two workers · measured tick time decides where each new session lands</div>
+  </div>
+  <div class="row">
+    <span class="pill" id="modePill">mode adaptive</span>
+    <a class="pill" href="index.html" style="text-decoration:none">← overview</a>
+    <a class="pill" href="https://github.com/mxnh0e/chunkshift/releases/latest" style="text-decoration:none">download desktop build</a>
+  </div>
+</header>
+
+<main>
+  <div class="banner">
+    This page is a browser demo of the same placement policy as <span class="mono">core/Scheduler.java</span> (eligibility, pressure score, tie-breaks, pinned modes, reservations).
+    Worker telemetry is simulated with the same tick model as the desktop app. For the real Paper/Velocity stack, download the release or run the repo.
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="row" style="justify-content:space-between">
+      <div>
+        <h2>Placement mode</h2>
+        <div class="muted">Pinned and adaptive use the same reserve → redirect → confirm path. Only the policy differs.</div>
+      </div>
+      <div class="controls" style="margin:0">
+        <button data-mode="adaptive" class="active">Adaptive</button>
+        <button data-mode="pinned-a">Pin → A</button>
+        <button data-mode="pinned-b">Pin → B</button>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="connectBtn" class="primary">Connect a new player</button>
+      <button id="clearBtn">Clear all sessions</button>
+      <button id="resetBtn">Reset arenas</button>
+      <button id="exportBtn">Export decisions (JSONL)</button>
+      <span id="actionResult" class="notice" style="margin:0"></span>
+    </div>
+    <div class="steps">
+      <div class="step"><b>STEP 1</b><br>Connect a player. Adaptive picks the worker with the most measured headroom.</div>
+      <div class="step"><b>STEP 2</b><br>Start 600 mobs of load on Worker A. Watch its median MSPT rise.</div>
+      <div class="step"><b>STEP 3</b><br>Connect again: the new session avoids A and lands on B. Then try Pin → A to see the baseline.</div>
+      <div class="step"><b>STEP 4</b><br>Take Worker B down. New sessions go to A; B's existing sessions disconnect (no auto-migration).</div>
+    </div>
+  </div>
+
+  <div id="workers" class="grid"></div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Last placement decision</h2>
+      <div class="muted" id="decisionMeta">No decision recorded yet. Connect a new player.</div>
+      <div id="decisionReason" class="reason">A new session will trigger the scheduler.</div>
+    </div>
+    <div class="card">
+      <h2>Live sessions</h2>
+      <div class="muted">Sessions stay on the worker they were placed on.</div>
+      <table>
+        <thead><tr><th>Session</th><th>Player</th><th>Worker</th><th>Mode</th><th>Age</th></tr></thead>
+        <tbody id="sessions"><tr><td colspan="5" class="muted">none</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="row" style="justify-content:space-between">
+      <h2>Decision log</h2>
+      <span class="muted mono" id="logCount">0 decisions</span>
+    </div>
+    <table>
+      <thead><tr><th>#</th><th>Player</th><th>Mode</th><th>Landed on</th><th>Outcome</th><th>Reason</th></tr></thead>
+      <tbody id="decisionLog"><tr><td colspan="6" class="muted">none yet</td></tr></tbody>
+    </table>
+  </div>
+</main>
+
+<footer>Aether / ChunkShift · browser simulation · MIT · source on <a href="https://github.com/mxnh0e/chunkshift">GitHub</a></footer>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---- Same defaults as core/SchedulerConfig.java -------------------------
+  const CONFIG = {
+    staleAfterMs: 4000,
+    minWindowTicks: 20,
+    maxMspt: 45.0,
+    utilizationWeight: 0.65,
+    msptWeight: 0.35,
+    msptScoreCap: 2.0,
+    pinnedAWorkerId: 'worker-a',
+    pinnedBWorkerId: 'worker-b'
+  };
+  const WINDOW_SIZE = 100;      // RollingTickWindow(100)
+  const PER_SESSION_MSPT = 1.5; // SimulatedWorker.PER_SESSION_MSPT
+  const RESERVATION_TTL_MS = 15000;
+  const TICK_MS = 50;
+  const HANDOFF_MS = 650;
+
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const f1 = (n) => (n == null || Number.isNaN(Number(n))) ? '—' : Number(n).toFixed(1);
+  const f2 = (n) => (n == null || Number.isNaN(Number(n))) ? '—' : Number(n).toFixed(2);
+
+  // ---- RollingTickWindow.percentileSorted --------------------------------
+  function percentileSorted(sorted, p) {
+    if (!sorted.length) return 0;
+    if (sorted.length === 1) return sorted[0];
+    const rank = p * (sorted.length - 1);
+    const lo = Math.floor(rank);
+    const hi = Math.ceil(rank);
+    if (lo === hi) return sorted[lo];
+    return sorted[lo] + (rank - lo) * (sorted[hi] - sorted[lo]);
+  }
+
+  // ---- SimulatedWorker ----------------------------------------------------
+  class SimWorker {
+    constructor(id, label, machine, capacity, baseMspt, noise, maxRamMb) {
+      this.id = id; this.label = label; this.machine = machine;
+      this.capacity = capacity; this.maxRamMb = maxRamMb;
+      this.baseMspt = baseMspt; this.noise = noise;
+      this.window = []; this.history = [];
+      this.down = false; this.loadActive = false; this.loadMobs = 0; this.loadRemainingMs = 0;
+      this.receivedAtMs = 0;
+    }
+    setDown(down) {
+      this.down = down;
+      if (down) { this.loadActive = false; this.loadMobs = 0; this.loadRemainingMs = 0; }
+    }
+    startLoad(mobs, seconds) {
+      if (this.down) return false;
+      this.loadActive = true; this.loadMobs = mobs; this.loadRemainingMs = seconds * 1000;
+      return true;
+    }
+    resetLoad() { this.loadActive = false; this.loadMobs = 0; this.loadRemainingMs = 0; }
+    tick(activeSessions) {
+      if (this.down) { this.receivedAtMs = 0; return; }
+      let mspt = this.baseMspt + activeSessions * PER_SESSION_MSPT;
+      if (this.loadActive) mspt += this.loadMobs / 60.0;
+      const amplitude = 0.20 + (this.loadActive ? 1.4 : 0.35);
+      mspt += (Math.random() * 2 - 1) * this.noise * amplitude;
+      mspt = Math.max(0.04, mspt);
+      this.window.push(mspt);
+      if (this.window.length > WINDOW_SIZE) this.window.shift();
+      this.history.push(mspt);
+      if (this.history.length > 140) this.history.shift();
+      if (this.loadActive) {
+        this.loadRemainingMs -= TICK_MS;
+        if (this.loadRemainingMs <= 0) { this.loadActive = false; this.loadMobs = 0; this.loadRemainingMs = 0; }
+      }
+      this.receivedAtMs = Date.now();
+    }
+    stats() {
+      const sorted = this.window.slice().sort((a, b) => a - b);
+      const n = sorted.length;
+      const mean = n ? sorted.reduce((a, v) => a + v, 0) / n : 0;
+      return { mean, median: percentileSorted(sorted, 0.5), p95: percentileSorted(sorted, 0.95), samples: n };
+    }
+    snapshot(activeSessions) {
+      const s = this.stats();
+      return {
+        workerId: this.id, label: this.label, machine: this.machine, serverName: this.id,
+        capacity: this.capacity, activeSessions: activeSessions,
+        tps: s.median > 0 ? Math.min(20.0, 1000.0 / s.median) : 20.0,
+        msptMean: s.mean, msptMedian: s.median, msptP95: s.p95, windowTicks: s.samples,
+        loadActive: this.loadActive, loadEntityCount: this.loadMobs,
+        loadRemainingMs: Math.max(0, this.loadRemainingMs),
+        reportedAtEpochMs: this.receivedAtMs
+      };
+    }
+    usedRamMb(activeSessions) {
+      const base = this.maxRamMb * 0.28;
+      const load = this.loadActive ? this.loadMobs * 1.6 : 0;
+      return Math.min(this.maxRamMb, base + load + activeSessions * 160);
+    }
+  }
+
+  // ---- State --------------------------------------------------------------
+  const workers = [
+    new SimWorker('worker-a', 'Worker A (laptop)', 'laptop-nucbox-k10', 4, 0.55, 0.10, 8192),
+    new SimWorker('worker-b', 'Worker B (Raspberry Pi 5)', 'raspberry-pi-5-8gb', 3, 0.95, 0.18, 4096)
+  ];
+  const byId = Object.fromEntries(workers.map(w => [w.id, w]));
+  const activeByWorker = { 'worker-a': 0, 'worker-b': 0 };
+  const reservations = []; // {sessionId, workerId, placedAt, expiresAt}
+  const sessions = [];     // {sessionId, player, workerId, mode}
+  const decisions = [];    // newest first
+  let seq = 0;
+  let playerSeq = 0;
+  let mode = 'adaptive';
+  let lastDecision = null;
+
+  function activeOn(id) { return activeByWorker[id] || 0; }
+  function releaseExpired(now) {
+    for (let i = reservations.length - 1; i >= 0; i--) {
+      if (reservations[i].expiresAt <= now) {
+        const sid = reservations[i].sessionId;
+        reservations.splice(i, 1);
+        const d = decisions.find(x => x.sessionId === sid);
+        if (d && d.outcome === 'PENDING') { d.outcome = 'RETRY'; d.reason += ' (reservation expired)'; }
+      }
+    }
+  }
+  function pendingByWorker(now) {
+    releaseExpired(now);
+    const out = {};
+    for (const w of workers) out[w.id] = 0;
+    for (const r of reservations) if (r.expiresAt > now) out[r.workerId] = (out[r.workerId] || 0) + 1;
+    return out;
+  }
+
+  // ---- Scheduler.measure --------------------------------------------------
+  function measure(state, active, pending, currentMode, now) {
+    const status = state.status;
+    const e = {
+      workerId: state.workerId, serverName: state.workerId,
+      activeSessions: active, pendingReservations: pending,
+      usedSlots: active + pending,
+      fresh: state.fresh,
+      staleForMs: state.status ? Math.max(0, now - state.status.reportedAtEpochMs) : Number.MAX_SAFE_INTEGER,
+      label: '', machine: '', capacity: 0, msptMedian: 0, msptP95: 0, msptMean: 0, tps: 0,
+      loadActive: false, loadEntityCount: 0, windowTicks: 0,
+      eligible: false, score: null, reason: ''
+    };
+    if (status) {
+      e.label = status.label; e.machine = status.machine; e.capacity = status.capacity;
+      e.msptMedian = status.msptMedian; e.msptP95 = status.msptP95; e.msptMean = status.msptMean;
+      e.tps = status.tps; e.loadActive = status.loadActive; e.loadEntityCount = status.loadEntityCount;
+      e.windowTicks = status.windowTicks;
+    }
+    if (!status) { e.eligible = false; e.reason = 'no telemetry yet'; return e; }
+    if (!e.fresh) {
+      e.eligible = false;
+      e.reason = state.lastError ? ('telemetry poll failed: ' + state.lastError)
+        : ('stale telemetry (' + e.staleForMs + ' ms old)');
+      return e;
+    }
+    if (e.capacity <= 0) { e.eligible = false; e.reason = 'capacity is 0'; return e; }
+    if (e.windowTicks < CONFIG.minWindowTicks) {
+      e.eligible = false; e.reason = 'warming up (' + e.windowTicks + '/' + CONFIG.minWindowTicks + ' ticks)'; return e;
+    }
+    if (e.usedSlots >= e.capacity) {
+      e.eligible = false; e.reason = 'full (' + e.usedSlots + '/' + e.capacity + ' slots)'; return e;
+    }
+    const pinned = currentMode !== 'adaptive';
+    if (!pinned && e.msptMedian > CONFIG.maxMspt) {
+      e.eligible = false;
+      e.reason = 'median MSPT ' + f2(e.msptMedian) + ' > cap ' + f2(CONFIG.maxMspt);
+      return e;
+    }
+    e.eligible = true;
+    const utilization = e.usedSlots / e.capacity;
+    const msptTerm = Math.min(CONFIG.msptScoreCap, Math.max(0.0, e.msptMedian / CONFIG.maxMspt));
+    e.score = CONFIG.utilizationWeight * utilization + CONFIG.msptWeight * msptTerm;
+    e.reason = 'eligible: ' + f2(e.msptMedian) + ' ms median MSPT, ' + e.usedSlots + '/' + e.capacity
+      + ' slots, pressure ' + e.score.toFixed(4);
+    return e;
+  }
+
+  // ---- Scheduler.choose ---------------------------------------------------
+  function choose(sessionId, player, currentMode, now) {
+    const pending = pendingByWorker(now);
+    const states = workers.map(w => {
+      const status = w.snapshot(activeOn(w.id));
+      if (w.down) return { workerId: w.id, status, fresh: false, lastError: 'worker down', staleForMs: 0 };
+      const fresh = status.reportedAtEpochMs > 0 && (now - status.reportedAtEpochMs) <= CONFIG.staleAfterMs;
+      return { workerId: w.id, status, fresh, lastError: null, staleForMs: Math.max(0, now - status.reportedAtEpochMs) };
+    });
+    const measured = states.map(st => measure(st, activeOn(st.workerId), pending[st.workerId] || 0, currentMode, now));
+    const decision = {
+      seq: seq, timestamp: new Date(now).toISOString(), sessionId: sessionId, player: player,
+      mode: currentMode, workers: measured, selectedWorker: null, selectedServer: null,
+      eligibleCount: 0, reason: '', outcome: 'RETRY', handoffMs: null
+    };
+
+    let pinnedTarget = null;
+    if (currentMode === 'pinned-a') pinnedTarget = CONFIG.pinnedAWorkerId;
+    else if (currentMode === 'pinned-b') pinnedTarget = CONFIG.pinnedBWorkerId;
+
+    if (pinnedTarget) {
+      decision.selectedWorker = pinnedTarget;
+      const cand = measured.find(e => e.workerId === pinnedTarget) || null;
+      if (!cand) {
+        decision.reason = 'pinned target ' + pinnedTarget + ' is not configured on the proxy';
+        return decision;
+      }
+      decision.selectedServer = cand.serverName;
+      if (!cand.eligible) {
+        decision.reason = 'pinned target ' + pinnedTarget + ' is unavailable: ' + cand.reason;
+        return decision;
+      }
+      decision.eligibleCount = 1;
+      decision.reason = 'pinned to ' + pinnedTarget + ' (same path as adaptive; median MSPT '
+        + f2(cand.msptMedian) + ' ms, ' + cand.usedSlots + '/' + cand.capacity + ' slots used)';
+      return decision;
+    }
+
+    const eligible = measured.filter(e => e.eligible);
+    decision.eligibleCount = eligible.length;
+    if (!eligible.length) {
+      decision.reason = 'no eligible worker (' + measured.map(e => e.workerId + ': ' + e.reason).join('; ') + ')';
+      return decision;
+    }
+    eligible.sort((a, b) => {
+      const sa = a.score == null ? Number.MAX_VALUE : a.score;
+      const sb = b.score == null ? Number.MAX_VALUE : b.score;
+      if (sa !== sb) return sa - sb;
+      const ua = a.capacity <= 0 ? 1.0 : a.usedSlots / a.capacity;
+      const ub = b.capacity <= 0 ? 1.0 : b.usedSlots / b.capacity;
+      if (ua !== ub) return ua - ub;
+      return a.workerId < b.workerId ? -1 : (a.workerId > b.workerId ? 1 : 0);
+    });
+    const w = eligible[0];
+    decision.selectedWorker = w.workerId;
+    decision.selectedServer = w.serverName;
+    decision.reason = 'lowest pressure ' + w.score.toFixed(4) + ' (' + f2(w.msptMedian) + ' ms median MSPT, '
+      + w.usedSlots + '/' + w.capacity + ' slots, ' + w.pendingReservations + ' pending) among '
+      + eligible.length + ' eligible; ties resolve by utilisation then worker id';
+    return decision;
+  }
+
+  // ---- SimulationEngine.place / confirm -----------------------------------
+  function placeSession() {
+    const now = Date.now();
+    releaseExpired(now);
+    seq += 1;
+    const sessionId = 'Dist' + seq;
+    playerSeq += 1;
+    const player = 'Player' + playerSeq;
+
+    const decision = choose(sessionId, player, mode, now);
+    if (decision.selectedWorker) {
+      const target = byId[decision.selectedWorker];
+      const cap = target ? target.capacity : 0;
+      const used = activeOn(decision.selectedWorker) + (pendingByWorker(now)[decision.selectedWorker] || 0);
+      if (used < cap) {
+        reservations.push({ sessionId, workerId: decision.selectedWorker, placedAt: now, expiresAt: now + RESERVATION_TTL_MS });
+        decision.outcome = 'PENDING';
+        setTimeout(() => confirm(sessionId), HANDOFF_MS);
+      } else {
+        decision.outcome = 'RETRY';
+        decision.reason = 'reservation race: ' + decision.selectedWorker + ' reached capacity';
+      }
+    } else {
+      decision.outcome = 'RETRY';
+    }
+
+    decisions.unshift(decision);
+    if (decisions.length > 200) decisions.pop();
+    lastDecision = decision;
+    $('#actionResult').textContent = decision.selectedWorker
+      ? (decision.outcome === 'PENDING' ? (sessionId + ' reserved on ' + decision.selectedWorker + '…') : (sessionId + ' could not be placed'))
+      : (sessionId + ': no eligible worker');
+    render();
+  }
+
+  function confirm(sessionId) {
+    const now = Date.now();
+    const idx = reservations.findIndex(r => r.sessionId === sessionId);
+    if (idx === -1) return; // expired or released
+    const r = reservations[idx];
+    reservations.splice(idx, 1);
+    activeByWorker[r.workerId] = (activeByWorker[r.workerId] || 0) + 1;
+    sessions.push({ sessionId, player: decisions.find(d => d.sessionId === sessionId)?.player || '?', workerId: r.workerId, mode: decisions.find(d => d.sessionId === sessionId)?.mode || mode });
+    const d = decisions.find(x => x.sessionId === sessionId);
+    if (d) {
+      d.outcome = 'ACTIVE';
+      d.handoffMs = now - r.placedAt;
+    }
+    render();
+  }
+
+  function disconnectSession(sessionId) {
+    const idx = sessions.findIndex(s => s.sessionId === sessionId);
+    if (idx === -1) return;
+    const s = sessions[idx];
+    sessions.splice(idx, 1);
+    activeByWorker[s.workerId] = Math.max(0, (activeByWorker[s.workerId] || 0) - 1);
+    render();
+  }
+
+  function clearSessions() {
+    sessions.length = 0;
+    reservations.length = 0;
+    for (const k of Object.keys(activeByWorker)) activeByWorker[k] = 0;
+    $('#actionResult').textContent = 'all sessions cleared';
+    render();
+  }
+
+  function toggleWorker(id) {
+    const w = byId[id];
+    if (!w) return;
+    const down = !w.down;
+    w.setDown(down);
+    if (down) {
+      for (let i = reservations.length - 1; i >= 0; i--) {
+        if (reservations[i].workerId === id) reservations.splice(i, 1);
+      }
+      for (let i = sessions.length - 1; i >= 0; i--) {
+        if (sessions[i].workerId === id) sessions.splice(i, 1);
+      }
+      activeByWorker[id] = 0;
+      $('#actionResult').textContent = id + ' taken down — its sessions disconnected (no auto-migration)';
+    } else {
+      $('#actionResult').textContent = id + ' is back up — telemetry is warming up';
+    }
+    render();
+  }
+
+  // ---- Tick loop ----------------------------------------------------------
+  setInterval(() => {
+    for (const w of workers) w.tick(activeOn(w.id));
+  }, TICK_MS);
+
+  // ---- UI -----------------------------------------------------------------
+  function sparkline(canvas, values) {
+    const ctx = canvas.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth || 300, h = canvas.clientHeight || 46;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!values || values.length < 2) return;
+    const max = Math.max(2, ...values) * 1.1;
+    ctx.beginPath();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#5eead4';
+    values.forEach((v, i) => {
+      const x = (i / (values.length - 1)) * (w - 8) + 4;
+      const y = h - 4 - (Math.min(v, max) / max) * (h - 10);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '10px ui-monospace, monospace';
+    ctx.fillText(f2(max) + ' ms', 6, 11);
+  }
+
+  const workerEls = {};
+  function buildWorkerCards() {
+    const wrap = $('#workers');
+    for (const w of workers) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <h2>${esc(w.label)} <span class="tag">${esc(w.id)}</span></h2>
+            <div class="muted">${esc(w.machine)} · simulated Paper worker</div>
+          </div>
+          <span class="pill" data-role="health"><span class="dot"></span><span data-role="healthText">healthy</span></span>
+        </div>
+        <div class="metrics">
+          <div class="metric"><div class="k">median mspt</div><div class="v" data-role="median">—</div></div>
+          <div class="metric"><div class="k">p95 mspt</div><div class="v" data-role="p95">—</div></div>
+          <div class="metric"><div class="k">tps</div><div class="v" data-role="tps">—</div></div>
+          <div class="metric"><div class="k">slots</div><div class="v" data-role="slots">—</div></div>
+          <div class="metric"><div class="k">pressure</div><div class="v" data-role="pressure">—</div></div>
+          <div class="metric"><div class="k">ram</div><div class="v" data-role="ram">—</div></div>
+          <div class="metric"><div class="k">arena load</div><div class="v" data-role="load">idle</div></div>
+          <div class="metric"><div class="k">sessions</div><div class="v" data-role="sessions">0</div></div>
+        </div>
+        <div class="bar"><i data-role="bar"></i></div>
+        <canvas class="spark" data-role="spark"></canvas>
+        <div class="notice" data-role="reason">—</div>
+        <div class="chips" data-role="chips"></div>
+        <div class="controls">
+          <input type="number" min="1" max="10000" value="600" data-role="mobs" title="mob count">
+          <input type="number" min="1" max="3600" value="60" data-role="secs" title="seconds">
+          <button data-role="loadBtn">Start load on ${esc(w.id.replace('worker-', '').toUpperCase())}</button>
+          <button data-role="resetLoadBtn">Reset load</button>
+          <button data-role="downBtn" class="danger">Take down</button>
+        </div>`;
+      wrap.appendChild(card);
+      workerEls[w.id] = card;
+
+      card.querySelector('[data-role="loadBtn"]').addEventListener('click', () => {
+        const mobs = Math.max(1, Math.min(10000, Number(card.querySelector('[data-role="mobs"]').value) || 600));
+        const secs = Math.max(1, Math.min(3600, Number(card.querySelector('[data-role="secs"]').value) || 60));
+        if (w.startLoad(mobs, secs)) $('#actionResult').textContent = w.id + ': ' + mobs + ' mobs for ' + secs + 's';
+        else $('#actionResult').textContent = w.id + ' is down — cannot start load';
+        render();
+      });
+      card.querySelector('[data-role="resetLoadBtn"]').addEventListener('click', () => {
+        w.resetLoad();
+        $('#actionResult').textContent = 'load reset';
+        render();
+      });
+      card.querySelector('[data-role="downBtn"]').addEventListener('click', () => toggleWorker(w.id));
+    }
+  }
+
+  function render() {
+    const now = Date.now();
+    releaseExpired(now);
+    const pending = pendingByWorker(now);
+
+    $('#modePill').textContent = 'mode ' + mode;
+    document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+
+    for (const w of workers) {
+      const el = workerEls[w.id];
+      if (!el) continue;
+      const active = activeOn(w.id);
+      const status = w.snapshot(active);
+      const state = w.down
+        ? { workerId: w.id, status, fresh: false, lastError: 'worker down', staleForMs: 0 }
+        : { workerId: w.id, status, fresh: (status.reportedAtEpochMs > 0 && now - status.reportedAtEpochMs <= CONFIG.staleAfterMs), lastError: null, staleForMs: Math.max(0, now - status.reportedAtEpochMs) };
+      const m = measure(state, active, pending[w.id] || 0, mode, now);
+
+      const healthPill = el.querySelector('[data-role="health"]');
+      const healthText = el.querySelector('[data-role="healthText"]');
+      const dot = healthPill.querySelector('.dot');
+      dot.className = 'dot ' + (w.down ? '' : (m.eligible ? 'ok' : 'warn'));
+      healthText.textContent = w.down ? 'down' : (m.eligible ? 'eligible' : 'ineligible');
+      healthPill.title = m.reason;
+
+      el.querySelector('[data-role="median"]').textContent = f2(status.msptMedian);
+      el.querySelector('[data-role="p95"]').textContent = f2(status.msptP95);
+      el.querySelector('[data-role="tps"]').textContent = f1(status.tps);
+      el.querySelector('[data-role="slots"]').textContent = m.usedSlots + '/' + w.capacity;
+      el.querySelector('[data-role="pressure"]').textContent = m.score == null ? '—' : m.score.toFixed(3);
+      const ramPct = w.usedRamMb(active) / w.maxRamMb * 100;
+      const ramEl = el.querySelector('[data-role="ram"]');
+      ramEl.textContent = Math.round(ramPct) + '%';
+      ramEl.style.color = ramPct > 70 ? 'var(--bad)' : '';
+      el.querySelector('[data-role="load"]').textContent = status.loadActive
+        ? (status.loadEntityCount + ' mobs · ' + Math.ceil(status.loadRemainingMs / 1000) + 's')
+        : 'idle';
+      el.querySelector('[data-role="sessions"]').textContent = String(active);
+      el.querySelector('[data-role="bar"]').style.width = Math.min(100, 100 * m.usedSlots / Math.max(1, w.capacity)) + '%';
+
+      const reasonEl = el.querySelector('[data-role="reason"]');
+      reasonEl.textContent = w.down ? 'status: down — telemetry poll failed: worker down' : ('policy: ' + m.reason);
+      reasonEl.className = 'notice' + (w.down ? ' err' : '');
+
+      const chips = el.querySelector('[data-role="chips"]');
+      const mine = sessions.filter(s => s.workerId === w.id);
+      chips.innerHTML = mine.length
+        ? mine.map(s => `<span class="chip">${esc(s.sessionId)} · ${esc(s.player)} <button data-drop="${esc(s.sessionId)}" title="Disconnect">×</button></span>`).join('')
+        : '<span class="muted" style="font-size:12px">no active sessions</span>';
+      chips.querySelectorAll('[data-drop]').forEach(b => b.addEventListener('click', () => disconnectSession(b.dataset.drop)));
+
+      const downBtn = el.querySelector('[data-role="downBtn"]');
+      downBtn.textContent = w.down ? 'Bring back' : 'Take down';
+      downBtn.className = w.down ? '' : 'danger';
+      el.querySelector('[data-role="loadBtn"]').disabled = w.down;
+      el.querySelector('[data-role="resetLoadBtn"]').disabled = w.down;
+
+      sparkline(el.querySelector('[data-role="spark"]'), w.history);
+    }
+
+    const online = sessions.length;
+    const rows = sessions.map(s => `
+      <tr><td class="mono">${esc(s.sessionId)}</td><td>${esc(s.player)}</td><td class="mono">${esc(s.workerId)}</td><td>${esc(s.mode)}</td><td>${Math.round((now - (s.startedAt || now)) / 1000)}s</td></tr>`);
+    $('#sessions').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="5" class="muted">none</td></tr>';
+
+    if (lastDecision) {
+      const d = lastDecision;
+      $('#decisionMeta').textContent = d.timestamp.replace('T', ' ').slice(0, 19) + ' UTC · ' + d.mode + ' · ' + d.player + ' · ' + (d.selectedWorker || 'no worker') + ' · ' + d.outcome;
+      $('#decisionReason').textContent = d.reason + (d.handoffMs != null ? ('\narrival: ' + d.handoffMs + ' ms') : '');
+    }
+
+    const log = decisions.slice(0, 12);
+    $('#logCount').textContent = decisions.length + (decisions.length === 1 ? ' decision' : ' decisions');
+    $('#decisionLog').innerHTML = log.length
+      ? log.map(d => `<tr><td class="mono">${d.seq}</td><td>${esc(d.player)}</td><td>${esc(d.mode)}</td><td class="mono">${esc(d.selectedWorker || '—')}</td><td>${esc(d.outcome)}</td><td class="mono" style="font-size:12px">${esc(d.reason)}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="muted">none yet</td></tr>';
+  }
+
+  // Track session start time for the age column.
+  const origPush = sessions.push.bind(sessions);
+  sessions.push = function (s) { s.startedAt = Date.now(); return origPush(s); };
+
+  // ---- Controls -----------------------------------------------------------
+  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+    mode = b.dataset.mode;
+    $('#actionResult').textContent = 'mode → ' + mode;
+    render();
+  }));
+  $('#connectBtn').addEventListener('click', placeSession);
+  $('#clearBtn').addEventListener('click', clearSessions);
+  $('#resetBtn').addEventListener('click', () => {
+    for (const w of workers) w.resetLoad();
+    $('#actionResult').textContent = 'all arenas reset';
+    render();
+  });
+  $('#exportBtn').addEventListener('click', () => {
+    const lines = decisions.slice().reverse().map(d => JSON.stringify(d)).join('\n');
+    const blob = new Blob([lines + '\n'], { type: 'application/x-ndjson' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'chunkshift-decisions.jsonl';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+
+  buildWorkerCards();
+  // Warm up both workers so the first placement has a full tick window.
+  for (let i = 0; i < 24; i++) for (const w of workers) w.tick(0);
+  render();
+  setInterval(render, 200);
+})();
+</script>
+</body>
+</html>
